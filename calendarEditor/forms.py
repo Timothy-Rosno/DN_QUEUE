@@ -1,8 +1,33 @@
+import math
+
 from django import forms
 from django.core.validators import MinValueValidator, MaxValueValidator, StepValueValidator
 from .models import ScheduleEntry, QueueEntry, Machine, QueuePreset, NotificationPreference, ArchivedMeasurement, Feedback
 from django.utils import timezone
 from .matching_algorithm import get_matching_machines
+
+
+class TwoDecimalFloatField(forms.FloatField):
+    """FloatField that rounds input to 2 decimal places (backstop for the browser cap)."""
+
+    def to_python(self, value):
+        value = super().to_python(value)
+        return round(value, 2) if value is not None else value
+
+
+def validate_measurement_time(form, cleaned_data):
+    """Requested measurement time (days * 24 + hours) must be between 1 hour and 7 days.
+    The error is attached to the days field so the templates display it."""
+    days = cleaned_data.get('requested_measurement_days')
+    hours = cleaned_data.get('requested_measurement_hours') or 0
+    if days is None:
+        return
+    total_hours = days * 24 + hours
+    if total_hours < 1:
+        form.add_error('requested_measurement_days', "Requested measurement time must be at least 1 hour.")
+    elif total_hours > 7 * 24:
+        form.add_error('requested_measurement_days', "Requested measurement time cannot be more than 7 days.")
+
 
 
 class QueueEntryForm(forms.ModelForm):
@@ -45,15 +70,14 @@ class QueueEntryForm(forms.ModelForm):
         b_field_y_max = machine_stats['b_field_y_max'] or 1
         b_field_z_max = machine_stats['b_field_z_max'] or 12
 
-        # Calculate step based on smallest temperature precision
-        # If min_temp_min = 0.001, step should be 0.001 (allowing 0.001, 0.002, 0.123, etc.)
-        # If min_temp_min = 0.1, step should be 0.1 (allowing 0.1, 0.2, 1.5, etc.)
-        import decimal
-        decimal_places = abs(decimal.Decimal(str(min_temp_min)).as_tuple().exponent)
-        temp_step = 10 ** (-decimal_places) if decimal_places > 0 else 1
+        # Temperatures are capped at 2 decimal places (browser + server).
+        # Round the minimum up to 2 decimals too: browsers count steps from `min`,
+        # so a machine spec like 0.005 K would otherwise make 0.01 an invalid entry.
+        temp_step = 0.01
+        min_temp_min = math.ceil(round(min_temp_min * 100, 6)) / 100
 
         # Override field definitions with dynamic values
-        self.fields['required_min_temp'] = forms.FloatField(
+        self.fields['required_min_temp'] = TwoDecimalFloatField(
             validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
             label='Minimum Temperature (K)',
@@ -85,7 +109,7 @@ class QueueEntryForm(forms.ModelForm):
             help_text=f'Minimum number of RF lines your experiment needs (max: {rf_lines_max})'
         )
 
-        self.fields['required_b_field_x'] = forms.FloatField(
+        self.fields['required_b_field_x'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max), StepValueValidator(0.01)],
@@ -93,7 +117,7 @@ class QueueEntryForm(forms.ModelForm):
             label='B-field X (Tesla)'
         )
 
-        self.fields['required_b_field_y'] = forms.FloatField(
+        self.fields['required_b_field_y'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max), StepValueValidator(0.01)],
@@ -101,12 +125,27 @@ class QueueEntryForm(forms.ModelForm):
             label='B-field Y (Tesla)'
         )
 
-        self.fields['required_b_field_z'] = forms.FloatField(
+        self.fields['required_b_field_z'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_z_max), 'step': '0.01'}),
             label='B-field Z (Tesla)'
+        )
+
+        # Requested measurement time = days + hours (total between 1 hour and 7 days)
+        self.fields['requested_measurement_days'] = forms.IntegerField(
+            initial=2,
+            validators=[MinValueValidator(0), MaxValueValidator(7)],
+            widget=forms.NumberInput(attrs={'min': '0', 'max': '7', 'step': '1'}),
+            label='Days',
+        )
+        self.fields['requested_measurement_hours'] = forms.IntegerField(
+            required=False,
+            initial=0,
+            validators=[MinValueValidator(0), MaxValueValidator(23)],
+            widget=forms.NumberInput(attrs={'min': '0', 'max': '23', 'step': '1'}),
+            label='Hours',
         )
 
     class Meta:
@@ -121,7 +160,8 @@ class QueueEntryForm(forms.ModelForm):
                   'requires_temp_dependence',
                   'special_requirements',
                   'is_rush_job',
-                  'requested_measurement_days')
+                  'requested_measurement_days',
+                  'requested_measurement_hours')
         widgets = {
             'title': forms.TextInput(attrs={'maxlength': '500', 'class': 'char-counter-input'}),
             'description': forms.Textarea(attrs={'rows': 3, 'minlength': '50', 'maxlength': '500', 'class': 'char-counter-input'}),
@@ -186,6 +226,11 @@ class QueueEntryForm(forms.ModelForm):
             raise forms.ValidationError("DC lines cannot be negative.")
         if rf_lines < 0:
             raise forms.ValidationError("RF lines cannot be negative.")
+
+        # Validate requested measurement time (days + hours)
+        if cleaned_data.get('requested_measurement_hours') is None:
+            cleaned_data['requested_measurement_hours'] = 0
+        validate_measurement_time(self, cleaned_data)
 
         # Note: Machine compatibility is checked in the view using find_best_machine()
         # which validates all criteria including new fields like daughterboard and optical
@@ -260,10 +305,11 @@ class QueuePresetForm(forms.ModelForm):
         b_field_y_max = machine_stats['b_field_y_max'] or 1
         b_field_z_max = machine_stats['b_field_z_max'] or 12
 
-        # Calculate step based on smallest temperature precision (same as QueueEntryForm)
-        import decimal
-        decimal_places = abs(decimal.Decimal(str(min_temp_min)).as_tuple().exponent)
-        temp_step = 10 ** (-decimal_places) if decimal_places > 0 else 1
+        # Temperatures are capped at 2 decimal places (browser + server).
+        # Round the minimum up to 2 decimals too: browsers count steps from `min`,
+        # so a machine spec like 0.005 K would otherwise make 0.01 an invalid entry.
+        temp_step = 0.01
+        min_temp_min = math.ceil(round(min_temp_min * 100, 6)) / 100
 
         # Override field definitions with dynamic values (all optional for presets)
         self.fields['title'] = forms.CharField(
@@ -274,7 +320,7 @@ class QueuePresetForm(forms.ModelForm):
             widget=forms.TextInput(attrs={'maxlength': '75', 'class': 'char-counter-input'})
         )
 
-        self.fields['required_min_temp'] = forms.FloatField(
+        self.fields['required_min_temp'] = TwoDecimalFloatField(
             required=False,
             validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
@@ -282,7 +328,7 @@ class QueuePresetForm(forms.ModelForm):
             help_text=f'Lowest temperature you need to reach (range: {min_temp_min}-{max_temp_max} K) (optional)'
         )
 
-        self.fields['required_max_temp'] = forms.FloatField(
+        self.fields['required_max_temp'] = TwoDecimalFloatField(
             required=False,
             validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
@@ -308,7 +354,7 @@ class QueuePresetForm(forms.ModelForm):
             help_text=f'Minimum number of RF lines your experiment needs (max: {rf_lines_max}) (optional)'
         )
 
-        self.fields['required_b_field_x'] = forms.FloatField(
+        self.fields['required_b_field_x'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max), StepValueValidator(0.01)],
@@ -316,7 +362,7 @@ class QueuePresetForm(forms.ModelForm):
             label='B-field X (Tesla) (optional)'
         )
 
-        self.fields['required_b_field_y'] = forms.FloatField(
+        self.fields['required_b_field_y'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max), StepValueValidator(0.01)],
@@ -324,7 +370,7 @@ class QueuePresetForm(forms.ModelForm):
             label='B-field Y (Tesla) (optional)'
         )
 
-        self.fields['required_b_field_z'] = forms.FloatField(
+        self.fields['required_b_field_z'] = TwoDecimalFloatField(
             required=False,
             initial=0,
             validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max), StepValueValidator(0.01)],
@@ -336,15 +382,22 @@ class QueuePresetForm(forms.ModelForm):
         self.fields['requested_measurement_days'] = forms.IntegerField(
             required=False,
             initial=2,
-            validators=[MinValueValidator(1), MaxValueValidator(7)],
-            widget=forms.NumberInput(attrs={'min': '1', 'max': '7', 'step': '1'}),
-            label='Requested Measurement Time on Machine (days) (optional)',
-            help_text='Requested time on machine for measurements (1-7 days)'
+            validators=[MinValueValidator(0), MaxValueValidator(7)],
+            widget=forms.NumberInput(attrs={'min': '0', 'max': '7', 'step': '1'}),
+            label='Days',
+            help_text='Requested time on machine for measurements (total between 1 hour and 7 days)'
+        )
+        self.fields['requested_measurement_hours'] = forms.IntegerField(
+            required=False,
+            initial=0,
+            validators=[MinValueValidator(0), MaxValueValidator(23)],
+            widget=forms.NumberInput(attrs={'min': '0', 'max': '23', 'step': '1'}),
+            label='Hours',
         )
 
     class Meta:
         model = QueuePreset
-        fields = ('name', 'is_public', 'title', 'description', 'requested_measurement_days',
+        fields = ('name', 'is_public', 'title', 'description', 'requested_measurement_days', 'requested_measurement_hours',
                   'required_min_temp', 'required_max_temp',
                   'required_b_field_x', 'required_b_field_y', 'required_b_field_z',
                   'required_b_field_direction',
@@ -379,6 +432,12 @@ class QueuePresetForm(forms.ModelForm):
         max_temp = cleaned_data.get('required_max_temp')
         dc_lines = cleaned_data.get('required_dc_lines')
         rf_lines = cleaned_data.get('required_rf_lines')
+
+        # Validate requested measurement time (days + hours)
+        if cleaned_data.get('requested_measurement_hours') is None:
+            cleaned_data['requested_measurement_hours'] = 0
+        if cleaned_data.get('requested_measurement_days') is not None:
+            validate_measurement_time(self, cleaned_data)
 
         # Set defaults for empty fields
         if dc_lines is None:

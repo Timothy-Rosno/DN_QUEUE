@@ -298,7 +298,7 @@ def submit_queue_entry(request):
 
             if best_machine:
                 # Auto-calculate estimated duration as cooldown + warmup + requested measurement time
-                queue_entry.estimated_duration_hours = best_machine.cooldown_hours + best_machine.warmup_hours + (queue_entry.requested_measurement_days * 24)
+                queue_entry.estimated_duration_hours = best_machine.cooldown_hours + best_machine.warmup_hours + queue_entry.requested_measurement_total_hours
 
                 # For optical capabilities, manually assign machine before calling assign_to_queue
                 if queue_entry.requires_optical and request.POST.get('selected_machine_id'):
@@ -1470,6 +1470,7 @@ def load_preset_ajax(request, preset_id):
             'title': preset.title,
             'description': preset.description,
             'requested_measurement_days': preset.requested_measurement_days,
+            'requested_measurement_hours': preset.requested_measurement_hours,
             'required_min_temp': preset.required_min_temp,
             'required_max_temp': preset.required_max_temp,
             'required_b_field_x': preset.required_b_field_x,
@@ -1992,6 +1993,8 @@ def copy_preset(request, preset_id):
             'is_public': False,  # Default to private
             'title': source_preset.title,
             'description': source_preset.description,
+            'requested_measurement_days': source_preset.requested_measurement_days,
+            'requested_measurement_hours': source_preset.requested_measurement_hours,
             'required_min_temp': source_preset.required_min_temp,
             'required_max_temp': source_preset.required_max_temp,
             'required_b_field_x': source_preset.required_b_field_x,

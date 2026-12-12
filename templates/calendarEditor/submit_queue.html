@@ -264,14 +264,28 @@
 
         <!-- Requested Measurement Time -->
         <div style="margin-bottom: 1.5rem;">
-            <label for="id_requested_measurement_days" style="display: block; font-weight: bold; margin-bottom: 0.5rem;">
-                Requested Measurement Time on Machine (days)
-            </label>
-            <input type="number" name="requested_measurement_days" id="id_requested_measurement_days"
-                   min="1" max="7" value="2" required
-                   style="width: 100px; padding: 0.5rem; border: 1px solid #bdc3c7; border-radius: 4px;">
+            <span style="display: block; font-weight: bold; margin-bottom: 0.5rem;">
+                Requested Measurement Time on Machine
+            </span>
+            <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                <div>
+                    <label for="id_requested_measurement_days" style="display: block; margin-bottom: 0.25rem;">Days</label>
+                    <input type="number" name="requested_measurement_days" id="id_requested_measurement_days"
+                           min="0" max="7" step="1" value="{{ form.requested_measurement_days.value|default_if_none:2 }}" required
+                           style="width: 100px; padding: 0.5rem; border: 1px solid #bdc3c7; border-radius: 4px;">
+                </div>
+                <div>
+                    <label for="id_requested_measurement_hours" style="display: block; margin-bottom: 0.25rem;">Hours</label>
+                    <input type="number" name="requested_measurement_hours" id="id_requested_measurement_hours"
+                           min="0" max="23" step="1" value="{{ form.requested_measurement_hours.value|default_if_none:0 }}"
+                           style="width: 100px; padding: 0.5rem; border: 1px solid #bdc3c7; border-radius: 4px;">
+                </div>
+            </div>
+            {% if form.requested_measurement_days.errors or form.requested_measurement_hours.errors %}
+                <div style="color: #e74c3c; margin-top: 0.25rem;">{{ form.requested_measurement_days.errors }}{{ form.requested_measurement_hours.errors }}</div>
+            {% endif %}
             <small style="color: #7f8c8d; display: block; margin-top: 0.25rem;">
-                How many days do you need the machine for measurements? (1-7 days, default: 2)
+                How long do you need the machine for measurements? (total between 1 hour and 7 days, default: 2 days)
             </small>
         </div>
 
@@ -780,7 +794,8 @@
                     if (data.description) {
                         document.getElementById('{{ form.description.id_for_label }}').value = data.description;
                     }
-                    document.getElementById('id_requested_measurement_days').value = data.requested_measurement_days || '';
+                    document.getElementById('id_requested_measurement_days').value = data.requested_measurement_days ?? 2;
+                    document.getElementById('id_requested_measurement_hours').value = data.requested_measurement_hours ?? 0;
                     document.getElementById('{{ form.required_min_temp.id_for_label }}').value = data.required_min_temp || '';
                     // document.getElementById('{{ form.required_max_temp.id_for_label }}').value = data.required_max_temp || '';  // DEPRECATED
                     document.getElementById('{{ form.required_b_field_x.id_for_label }}').value = data.required_b_field_x || 0;
@@ -1561,6 +1576,18 @@
                         errors.push(`Minimum temperature must be at least ${min}`);
                     } else if (!isNaN(max) && tempNum > max) {
                         errors.push(`Minimum temperature must be at most ${max}`);
+                    }
+                }
+
+                // Requested measurement time: days + hours between 1 hour and 7 days
+                const daysField = document.getElementById('id_requested_measurement_days');
+                const hoursField = document.getElementById('id_requested_measurement_hours');
+                if (daysField && hoursField && daysField.validity.valid && hoursField.validity.valid && daysField.value !== '') {
+                    const totalHours = (parseInt(daysField.value, 10) || 0) * 24 + (parseInt(hoursField.value, 10) || 0);
+                    if (totalHours < 1) {
+                        errors.push('Requested measurement time must be at least 1 hour');
+                    } else if (totalHours > 7 * 24) {
+                        errors.push('Requested measurement time cannot be more than 7 days');
                     }
                 }
 

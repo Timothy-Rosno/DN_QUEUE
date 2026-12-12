@@ -86,12 +86,21 @@
 
         <!-- Requested Measurement Time -->
         <div style="margin-bottom: 1.5rem;">
-            <label for="{{ form.requested_measurement_days.id_for_label }}" style="display: block; font-weight: bold; margin-bottom: 0.5rem;">
-                Requested Measurement Time on Machine (days)
-            </label>
-            {{ form.requested_measurement_days }}
-            {% if form.requested_measurement_days.errors %}
-                <div style="color: #e74c3c; margin-top: 0.25rem;">{{ form.requested_measurement_days.errors }}</div>
+            <span style="display: block; font-weight: bold; margin-bottom: 0.5rem;">
+                Requested Measurement Time on Machine
+            </span>
+            <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                <div>
+                    <label for="{{ form.requested_measurement_days.id_for_label }}" style="display: block; margin-bottom: 0.25rem;">Days</label>
+                    {{ form.requested_measurement_days }}
+                </div>
+                <div>
+                    <label for="{{ form.requested_measurement_hours.id_for_label }}" style="display: block; margin-bottom: 0.25rem;">Hours</label>
+                    {{ form.requested_measurement_hours }}
+                </div>
+            </div>
+            {% if form.requested_measurement_days.errors or form.requested_measurement_hours.errors %}
+                <div style="color: #e74c3c; margin-top: 0.25rem;">{{ form.requested_measurement_days.errors }}{{ form.requested_measurement_hours.errors }}</div>
             {% endif %}
             <small style="color: #7f8c8d; display: block; margin-top: 0.25rem;">{{ form.requested_measurement_days.help_text }}</small>
         </div>

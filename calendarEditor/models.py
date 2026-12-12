@@ -300,7 +300,11 @@ class QueueEntry(models.Model):
     estimated_duration_hours = models.FloatField(help_text="Estimated duration in hours")
     requested_measurement_days = models.IntegerField(
         default=2,
-        help_text="Requested time on machine for measurements (1-7 days)"
+        help_text="Requested time on machine for measurements (days part, 0-7)"
+    )
+    requested_measurement_hours = models.IntegerField(
+        default=0,
+        help_text="Requested time on machine for measurements (hours part, 0-23)"
     )
     priority = models.IntegerField(default=0, help_text="Higher number = higher priority")
 
@@ -348,6 +352,11 @@ class QueueEntry(models.Model):
     def __str__(self):
         machine_name = self.assigned_machine.name if self.assigned_machine else "Unassigned"
         return f"{self.title} - {self.user.username} [{machine_name}] ({self.get_status_display()})"
+
+    @property
+    def requested_measurement_total_hours(self):
+        """Requested measurement time in hours (days * 24 + hours)."""
+        return (self.requested_measurement_days or 0) * 24 + (self.requested_measurement_hours or 0)
 
     def save(self, *args, **kwargs):
         """Override save to populate machine_name_text when machine is assigned."""
@@ -426,7 +435,11 @@ class QueuePreset(models.Model):
     description = models.TextField(blank=True, default='', help_text="Experiment description", validators=[MaxLengthValidator(500)])
     requested_measurement_days = models.IntegerField(
         default=2,
-        help_text="Requested time on machine for measurements (1-7 days)"
+        help_text="Requested time on machine for measurements (days part, 0-7)"
+    )
+    requested_measurement_hours = models.IntegerField(
+        default=0,
+        help_text="Requested time on machine for measurements (hours part, 0-23)"
     )
 
     # Temperature requirements
@@ -1127,6 +1140,10 @@ class ErrorLog(models.Model):
 
 
 class TrainingUpdateRequest(models.Model):
+    # Explicit AutoField to match hand-written migration 0048 (project default is BigAutoField;
+    # both are the same integer column in SQLite/Turso, this just keeps Django from flagging drift)
+    id = models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")
+
     TRAINING_CHOICES = [
         ('ln2', 'Liquid Nitrogen'),
         ('quantify', 'Quantify'),

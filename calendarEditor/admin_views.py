@@ -1158,7 +1158,7 @@ def approve_rush_job(request, entry_id):
         entry.queue_position = None
         # Recalculate estimated duration if machine changed
         if old_machine != machine:
-            entry.estimated_duration_hours = machine.cooldown_hours + machine.warmup_hours + (entry.requested_measurement_days * 24)
+            entry.estimated_duration_hours = machine.cooldown_hours + machine.warmup_hours + entry.requested_measurement_total_hours
         entry.save()
 
         # Step 2: Shift existing entries to make room and track affected users
@@ -1343,7 +1343,7 @@ def reassign_machine(request, entry_id):
             # Assign to new machine and recalculate duration
             entry.assigned_machine = new_machine
             # Recalculate estimated duration based on new machine's cooldown and warmup
-            entry.estimated_duration_hours = new_machine.cooldown_hours + new_machine.warmup_hours + (entry.requested_measurement_days * 24)
+            entry.estimated_duration_hours = new_machine.cooldown_hours + new_machine.warmup_hours + entry.requested_measurement_total_hours
             entry.save()
 
             # Reorder new machine's queue
@@ -2270,7 +2270,7 @@ def admin_edit_entry(request, entry_id):
             edited_entry.assigned_machine = target_machine
             # Recalculate estimated duration if machine changed
             if old_machine != target_machine:
-                edited_entry.estimated_duration_hours = target_machine.cooldown_hours + target_machine.warmup_hours + (edited_entry.requested_measurement_days * 24)
+                edited_entry.estimated_duration_hours = target_machine.cooldown_hours + target_machine.warmup_hours + edited_entry.requested_measurement_total_hours
 
             # Handle queue position changes
             queue_position_action = request.POST.get('queue_position_action')

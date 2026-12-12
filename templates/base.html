@@ -1128,6 +1128,9 @@
     <!-- Universal Page Blocker - Disables all inputs on submit -->
     <script src="{% static 'js/disable-on-submit.js' %}"></script>
 
+    <!-- Number inputs: no more decimal places than the field's step allows -->
+    <script src="{% static 'js/decimal-cap.js' %}"></script>
+
     <!-- Reusable Confirmation Modal -->
     {% include 'calendarEditor/components/confirmation_modal.html' %}
 
