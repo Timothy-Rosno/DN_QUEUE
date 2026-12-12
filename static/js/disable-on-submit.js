@@ -63,6 +63,39 @@
         });
     };
 
+    // Undo disableAllInteractiveElements (used when a submit was blocked, or the page
+    // is restored from the back/forward cache)
+    window.enableAllInteractiveElements = function enableAllInteractiveElements() {
+        if (!isSubmitting) return;
+        isSubmitting = false;
+
+        document.querySelectorAll('button').forEach(btn => {
+            btn.disabled = false;
+            btn.style.opacity = '';
+            btn.style.cursor = '';
+        });
+        document.querySelectorAll('input, textarea').forEach(el => {
+            el.readOnly = false;
+            el.style.opacity = '';
+            el.style.cursor = '';
+            el.style.pointerEvents = '';
+        });
+        document.querySelectorAll('select').forEach(select => {
+            select.style.pointerEvents = '';
+            select.style.opacity = '';
+            select.style.cursor = '';
+        });
+        document.querySelectorAll('a').forEach(link => {
+            link.style.pointerEvents = '';
+            link.style.opacity = '';
+        });
+
+        // Pages that gate their own buttons (e.g. submit_queue validation) re-apply their state
+        if (typeof window.updateSubmitButtons === 'function') {
+            window.updateSubmitButtons();
+        }
+    };
+
     // Intercept all form submissions
     document.addEventListener('submit', function(e) {
         const form = e.target;
@@ -77,22 +110,24 @@
             return;
         }
 
-        window.disableAllInteractiveElements();
-
-        // After 2 seconds, check if we're still on the same page (form validation failed)
+        // Wait until every other submit handler has run. If any of them blocked the
+        // submit (page validation), leave the page usable instead of locking it.
         setTimeout(function() {
-            if (isSubmitting) {
-                // Check if there are error messages on the page
-                const hasErrors = document.querySelector('.errorlist, .alert-danger, [style*="color: #e74c3c"], [style*="color:#e74c3c"]');
-                if (hasErrors) {
-                    console.log('Form validation failed - re-enabling page');
-                    window.enableAllInteractiveElements();
-                }
+            if (e.defaultPrevented) {
+                return;
             }
-        }, 2000);
+            window.disableAllInteractiveElements();
+        }, 0);
 
         // Let the form submit normally
     }, true); // Use capture phase to catch before other handlers
+
+    // Back/forward cache can restore a locked page - unlock it
+    window.addEventListener('pageshow', function(e) {
+        if (e.persisted) {
+            window.enableAllInteractiveElements();
+        }
+    });
 
     // Intercept all button clicks (for buttons that don't submit forms)
     document.addEventListener('click', function(e) {
@@ -115,6 +150,13 @@
             // Skip common cancel/close buttons
             const buttonText = button.textContent.toLowerCase().trim();
             if (buttonText.includes('cancel') || buttonText.includes('close')) {
+                return;
+            }
+
+            // Buttons inside a form are handled by the submit listener above, which only
+            // locks the page once the submit actually goes through. Locking here would also
+            // fire when the browser's own validation blocks the submit.
+            if (button.form) {
                 return;
             }
 

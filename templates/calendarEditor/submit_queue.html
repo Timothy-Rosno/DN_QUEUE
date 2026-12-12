@@ -435,6 +435,19 @@
         .submit-btn-wrapper:hover .btn:disabled + .validation-tooltip {
             display: block;
         }
+
+        /* Touch devices (phones/tablets) can't hover, so a disabled Submit gave no reason.
+           Show the missing-field list inline under the button instead. */
+        @media (hover: none) {
+            .submit-btn-wrapper .btn:disabled + .validation-tooltip {
+                display: block;
+                position: static;
+                margin-top: 0.5rem;
+            }
+            .submit-btn-wrapper .btn:disabled + .validation-tooltip::after {
+                display: none;
+            }
+        }
     </style>
     <script>
         // Global rush job modal utilities
@@ -758,8 +771,15 @@
                     }
 
                     // Populate form fields
-                    document.getElementById('{{ form.title.id_for_label }}').value = data.title || '';
-                    document.getElementById('{{ form.description.id_for_label }}').value = data.description || '';
+                    // Only overwrite text the user typed if the preset actually has a value -
+                    // a preset with a blank title used to silently wipe the typed Device Name,
+                    // leaving Submit disabled.
+                    if (data.title) {
+                        document.getElementById('{{ form.title.id_for_label }}').value = data.title;
+                    }
+                    if (data.description) {
+                        document.getElementById('{{ form.description.id_for_label }}').value = data.description;
+                    }
                     document.getElementById('id_requested_measurement_days').value = data.requested_measurement_days || '';
                     document.getElementById('{{ form.required_min_temp.id_for_label }}').value = data.required_min_temp || '';
                     // document.getElementById('{{ form.required_max_temp.id_for_label }}').value = data.required_max_temp || '';  // DEPRECATED
@@ -1544,6 +1564,20 @@
                     }
                 }
 
+                // Also apply the browser's own field rules (required, min/max, step, minlength...).
+                // If any of these fail, Safari/Chrome silently refuse to submit, so the button
+                // must not look clickable. Title/description/min temp are covered above.
+                const form = document.getElementById('queueForm');
+                if (form) {
+                    Array.from(form.elements).forEach(function(el) {
+                        if (!el.willValidate || el.validity.valid) return;
+                        if (el === titleField || el === descriptionField || el === minTempField) return;
+                        const label = el.id ? document.querySelector(`label[for="${el.id}"]`) : null;
+                        const name = label ? label.textContent.replace('*', '').trim() : (el.name || 'A field');
+                        errors.push(`${name}: ${el.validationMessage}`);
+                    });
+                }
+
                 return errors;
             }
 
@@ -1579,6 +1613,13 @@
             minTempField.addEventListener('input', updateSubmitButtons);
             minTempField.addEventListener('blur', updateSubmitButtons);
             minTempField.addEventListener('change', updateSubmitButtons);
+
+            // Re-check whenever any field in the form changes (days, B-field, DC/RF lines...)
+            const queueFormEl = document.getElementById('queueForm');
+            if (queueFormEl) {
+                queueFormEl.addEventListener('input', updateSubmitButtons);
+                queueFormEl.addEventListener('change', updateSubmitButtons);
+            }
 
             // Initial validation on page load
             updateSubmitButtons();

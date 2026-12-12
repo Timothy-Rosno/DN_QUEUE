@@ -1,5 +1,5 @@
 from django import forms
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, StepValueValidator
 from .models import ScheduleEntry, QueueEntry, Machine, QueuePreset, NotificationPreference, ArchivedMeasurement, Feedback
 from django.utils import timezone
 from .matching_algorithm import get_matching_machines
@@ -54,7 +54,7 @@ class QueueEntryForm(forms.ModelForm):
 
         # Override field definitions with dynamic values
         self.fields['required_min_temp'] = forms.FloatField(
-            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max)],
+            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
             label='Minimum Temperature (K)',
             help_text=f'Lowest temperature you need to reach (range: {min_temp_min}-{max_temp_max} K)'
@@ -88,7 +88,7 @@ class QueueEntryForm(forms.ModelForm):
         self.fields['required_b_field_x'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_x_max), 'step': '0.01'}),
             label='B-field X (Tesla)'
         )
@@ -96,7 +96,7 @@ class QueueEntryForm(forms.ModelForm):
         self.fields['required_b_field_y'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_y_max), 'step': '0.01'}),
             label='B-field Y (Tesla)'
         )
@@ -104,7 +104,7 @@ class QueueEntryForm(forms.ModelForm):
         self.fields['required_b_field_z'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_z_max), 'step': '0.01'}),
             label='B-field Z (Tesla)'
         )
@@ -276,7 +276,7 @@ class QueuePresetForm(forms.ModelForm):
 
         self.fields['required_min_temp'] = forms.FloatField(
             required=False,
-            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max)],
+            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
             label='Minimum Temperature (K) (optional)',
             help_text=f'Lowest temperature you need to reach (range: {min_temp_min}-{max_temp_max} K) (optional)'
@@ -284,7 +284,7 @@ class QueuePresetForm(forms.ModelForm):
 
         self.fields['required_max_temp'] = forms.FloatField(
             required=False,
-            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max)],
+            validators=[MinValueValidator(min_temp_min), MaxValueValidator(max_temp_max), StepValueValidator(temp_step)],
             widget=forms.NumberInput(attrs={'min': str(min_temp_min), 'max': str(max_temp_max), 'step': str(temp_step)}),
             label='Maximum Temperature (K) (optional)',
             help_text='Leave blank if you only need minimum temperature'
@@ -311,7 +311,7 @@ class QueuePresetForm(forms.ModelForm):
         self.fields['required_b_field_x'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_x_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_x_max), 'step': '0.01'}),
             label='B-field X (Tesla) (optional)'
         )
@@ -319,7 +319,7 @@ class QueuePresetForm(forms.ModelForm):
         self.fields['required_b_field_y'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_y_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_y_max), 'step': '0.01'}),
             label='B-field Y (Tesla) (optional)'
         )
@@ -327,7 +327,7 @@ class QueuePresetForm(forms.ModelForm):
         self.fields['required_b_field_z'] = forms.FloatField(
             required=False,
             initial=0,
-            validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max)],
+            validators=[MinValueValidator(0), MaxValueValidator(b_field_z_max), StepValueValidator(0.01)],
             widget=forms.NumberInput(attrs={'min': '0', 'max': str(b_field_z_max), 'step': '0.01'}),
             label='B-field Z (Tesla) (optional)'
         )
